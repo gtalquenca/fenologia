@@ -2481,8 +2481,8 @@ const ESTADOS={
  madurez:['Madurez (°Brix)','']};
 const NIVELES=[['0','nada','#fff','#17120f'],['1','< 25%','#f6dfe6','#17120f'],['2','25 a 50%','#e0a3b8','#17120f'],['3','50 a 75%','#96355a','#fff'],['4','> 75%','#4a0d27','#fff']];
 // Primero las columnas de texto y al final las numericas. Codigo.gs usa este mismo orden.
-const COLS=['id','id_pasada','fecha','hora','finca','lote','material','precinto','panel','estado','condicion','observador','es_doble','es_centinela','retroceso_confirmado','foto','observacion','equipo','modificado','hilera','posicion','nivel','yemas_brotadas','yemas_totales','brix','lat','lon','gps_precision_m','segundos'];
-const COLS_PL=['precinto','finca','lote','material','hilera','posicion','panel','centinela','doble','yemas_totales'];
+const COLS=['id','id_pasada','fecha','hora','finca','lote','material','precinto','panel','estado','condicion','observador','es_doble','es_centinela','retroceso_confirmado','foto','observacion','equipo','modificado','hilera','claro','planta','nivel','yemas_brotadas','yemas_totales','brix','lat','lon','gps_precision_m','segundos'];
+const COLS_PL=['precinto','finca','lote','material','hilera','claro','planta','panel','centinela','doble','yemas_totales'];
 
 /* ---------- utilidades ---------- */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -2510,7 +2510,12 @@ const abrir=()=>new Promise((ok,mal)=>{const r=indexedDB.open('fenologia',1);
 function tx(stores,modo,f){return new Promise((ok,mal)=>{const t=db.transaction(stores,modo,modo==='readwrite'?{durability:'strict'}:undefined);let r;t.oncomplete=()=>ok(r&&'result'in r?r.result:r);t.onerror=t.onabort=()=>mal(t.error);r=f(...[].concat(stores).map(s=>t.objectStore(s)))})}
 const todos=s=>tx(s,'readonly',o=>o.getAll());
 let plantas=new Map(),regs=new Map(),previos=new Map();
-async function cargar(){plantas=new Map((await todos('plantas')).map(p=>[p.precinto,p]));regs=new Map((await todos('registros')).map(r=>[r.id,r]));previos=new Map((await todos('previos')).map(r=>[r.k,r.v]))}
+// 'hilera 91, claro 3, planta 4'
+const ubic=p=>`hilera ${p.hilera}`+(p.claro!==''?`, claro ${p.claro}`:'')+`, planta ${p.planta}`;
+const ubicC=p=>`H${p.hilera}`+(p.claro!==''?` C${p.claro}`:'')+` P${p.planta}`;
+// listas cargadas con versiones anteriores, que tenian una sola columna de posicion
+const conClaro=o=>{if(o.claro===undefined){o.claro='';o.planta=o.posicion??'';delete o.posicion}return o};
+async function cargar(){plantas=new Map((await todos('plantas')).map(p=>[p.precinto,conClaro(p)]));regs=new Map((await todos('registros')).map(r=>[r.id,conClaro(r)]));previos=new Map((await todos('previos')).map(r=>[r.k,r.v]))}
 const enOrden=a=>a.sort((x,y)=>x.orden-y.orden);
 
 /* ---------- navegacion ---------- */
@@ -2628,9 +2633,9 @@ function pintarCaptura(){
   $('qRes').innerHTML='';const l=deFinca();let i=0;
   if(ses.ultimo){const k=l.findIndex(p=>p.precinto===ses.ultimo);if(k>=0)i=k+1}
   const s=[...l.slice(i),...l.slice(0,i)].find(p=>!hechaHoy(p));$('sig').hidden=!l.length;$('sig').disabled=!s;
-  $('sig').textContent=s?`Siguiente del recorrido: ${s.precinto} (${s.lote}, H${s.hilera} P${s.posicion})`:'Finca completa: no faltan plantas hoy';$('sig').onclick=()=>s&&abrirPlanta(s);return}
+  $('sig').textContent=s?`Siguiente del recorrido: ${s.precinto} (${s.lote}, ${ubicC(s)})`:'Finca completa: no faltan plantas hoy';$('sig').onclick=()=>s&&abrirPlanta(s);return}
  const p=a.p,mad=ses.estado==='madurez',nuc=p.panel==='nucleo',v=viva();
- $('pP').textContent=p.precinto;$('pD').textContent=`${p.lote}, hilera ${p.hilera}, posición ${p.posicion}`;
+ $('pP').textContent=p.precinto;$('pD').textContent=`${p.lote}, ${ubic(p)}`;
  $('pM').innerHTML=(nuc?'<span class="marca">Núcleo</span>':'')+(p.centinela==='1'?'<span class="marca">Centinela</span>':'')+(p.doble==='1'?'<span class="marca">Doble observación</span>':'')+(llevaFoto(p)&&v?'<span class="marca">Lleva foto</span>':'');
  $('ya').hidden=!a.previa;$('crit').textContent=ESTADOS[ses.estado][1];
  $('bNivel').hidden=mad||!v;$('bYemas').hidden=!(ses.estado==='brotacion'&&nuc&&v);
@@ -2652,7 +2657,7 @@ $('cond').onchange=()=>pintarCaptura();
 $('pX').onclick=()=>{cerrarPlanta();pintar()};
 $('q').oninput=()=>{const t=$('q').value.trim().toLowerCase();const l=t?deFinca().filter(p=>p.precinto.toLowerCase().includes(t)).slice(0,8):[];
  $('qRes').innerHTML=t&&!l.length?'<li class="chico">Ningún precinto de esta finca coincide.</li>':l.map(item).join('');engancharLista($('qRes'))};
-const item=p=>`<li><button data-p="${esc(p.precinto)}"><span>${esc(p.precinto)}<small>${esc(p.lote)}, hilera ${esc(p.hilera)}, posición ${esc(p.posicion)}</small></span>${ses&&hechaHoy(p)?'<span class="hecho">✓ Hoy</span>':''}</button></li>`;
+const item=p=>`<li><button data-p="${esc(p.precinto)}"><span>${esc(p.precinto)}<small>${esc(p.lote)}, ${esc(ubic(p))}</small></span>${ses&&hechaHoy(p)?'<span class="hecho">✓ Hoy</span>':''}</button></li>`;
 const engancharLista=el=>el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{if(!sesActiva()){aviso('Primero empezá una pasada en Medir.','mal');return}abrirPlanta(plantas.get(b.dataset.p))});
 
 async function comoJpeg(fuente,w,h){const k=Math.min(1,1280/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(fuente,0,0,c.width,c.height);
@@ -2685,7 +2690,7 @@ async function guardar(){
  const d=new Date(),f=hoy(d),id=idReg(p),nf=v?(a.foto?[slug(p.precinto),f,ses.estado,slug(ses.observador)].join('_')+'.jpg':(a.previa?.foto||'')):'';
  const g=gps&&Date.now()-gps.t<120000?gps:null;
  const r={id,id_pasada:[f,ses.finca,ses.estado].join('_'),fecha:f,hora:a.previa?.hora||horaDe(d),finca:p.finca,lote:p.lote,material:p.material,precinto:p.precinto,panel:p.panel,estado:ses.estado,condicion:$('cond').value,observador:ses.observador,es_doble:p.doble,es_centinela:p.centinela,retroceso_confirmado:ret,foto:nf,observacion:$('obsv').value.trim(),equipo:cfg.get('equipo'),modificado:d.toISOString(),
-  hilera:p.hilera,posicion:p.posicion,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),enviado:0};
+  hilera:p.hilera,claro:p.claro,planta:p.planta,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),enviado:0};
  const datos=a.foto&&nf?await a.foto.arrayBuffer():null;
  await tx(['registros','fotos'],'readwrite',(o,fo)=>{o.put(r);if(datos)fo.put({nombre:nf,lote:p.lote,datos,enviado:0});else if(!nf&&a.previa?.foto)fo.delete(a.previa.foto)});
  regs.set(id,r);ses.ultimo=p.precinto;cfg.set('sesion',ses);navigator.vibrate?.([40,40,40]);
@@ -2708,7 +2713,7 @@ $('nuevaP').onclick=()=>formPlanta('');
 function formPlanta(cod){
  const u=ses?.ultimo&&plantas.get(ses.ultimo),d=$('dlg'),x=(k,t,v='',e='')=>`<label class="c">${t}<input name="${k}" value="${esc(v)}" autocomplete="off" ${e}></label>`;
  d.innerHTML=`<form><h2>Agregar planta</h2>${x('precinto','Precinto (lo que dice el QR)',cod,'required')}${x('finca','Finca',ses?.finca||u?.finca||'','required')}${x('lote','Lote',u?.lote||'','required')}${x('material','Material',u?.material||'')}
- <div class="fila">${x('hilera','Hilera',u?.hilera||'','required')}${x('posicion','Posición','','required')}</div><label class="c">Panel<select name="panel"><option value="extendida">Extendida</option><option value="nucleo">Núcleo</option></select></label>
+ <div class="fila">${x('hilera','Hilera',u?.hilera||'','required')}${x('claro','Claro',u?.claro??'')}${x('planta','Planta','','required')}</div><label class="c">Panel<select name="panel"><option value="extendida">Extendida</option><option value="nucleo">Núcleo</option></select></label>
  ${x('yemas_totales','Yemas dejadas en poda (si es núcleo)','','inputmode="numeric"')}<label class="t"><input type="checkbox" name="centinela"> Es centinela</label><label class="t"><input type="checkbox" name="doble"> Es de doble observación</label>
  <button class="btn p">Agregar</button><button type="button" class="btn" data-x>Cancelar</button></form>`;
  const f=d.querySelector('form');d.querySelector('[data-x]').onclick=()=>d.close();
@@ -2718,7 +2723,7 @@ function formPlanta(cod){
   await tx('plantas','readwrite',s=>s.put(p));plantas.set(p.precinto,p);d.close();aviso('Planta agregada','ok');if(sesActiva()&&p.finca===ses.finca&&cod)abrirPlanta(p);else pintar()};
  d.showModal()}
 const siNo=v=>/^(1|s|si|sí|x|true|verdadero)$/i.test(String(v??'').trim())?'1':'0';
-function normal(o){const pan=slug(o.panel||'');return{precinto:String(o.precinto??'').trim(),finca:slug(o.finca||''),lote:String(o.lote||'').trim(),material:String(o.material||'').trim(),hilera:numOTexto(o.hilera??''),posicion:numOTexto(o.posicion??''),panel:pan.startsWith('nucleo')?'nucleo':'extendida',centinela:siNo(o.centinela),doble:siNo(o.doble),yemas_totales:num(o.yemas_totales)}}
+function normal(o){const pan=slug(o.panel||'');return{precinto:String(o.precinto??'').trim(),finca:slug(o.finca||''),lote:String(o.lote||'').trim(),material:String(o.material||'').trim(),hilera:numOTexto(o.hilera??''),claro:numOTexto(o.claro??''),planta:numOTexto(o.planta??''),panel:pan.startsWith('nucleo')?'nucleo':'extendida',centinela:siNo(o.centinela),doble:siNo(o.doble),yemas_totales:num(o.yemas_totales)}}
 function leerCSV(t){t=t.replace(/^\ufeff/,'');const l1=t.split(/\r?\n/)[0],sep=[';','\t',','].sort((a,b)=>l1.split(b).length-l1.split(a).length)[0];
  const f=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=x}else if(x==='"')q=true;else if(x===sep){r.push(c);c=''}else if(x==='\n'||x==='\r'){if(x==='\r'&&t[i+1]==='\n')i++;r.push(c);f.push(r);r=[];c=''}else c+=x}
  if(c||r.length){r.push(c);f.push(r)}return f.filter(r=>r.some(x=>x.trim()))}
@@ -2727,21 +2732,21 @@ async function sumarPlantas(filas,reemplazaOrden){const err=[],vistos=new Set(),
  await tx('plantas','readwrite',s=>{ok.forEach(p=>s.put(p))});ok.forEach(p=>plantas.set(p.precinto,p));return{ok:ok.length,err}}
 $('impB').onclick=()=>$('imp').click();
 $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b=await f.arrayBuffer(),t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{t=new TextDecoder('windows-1252').decode(b)}
- const m=leerCSV(t),cab=(m.shift()||[]).map(slug);const falta=['precinto','finca','lote','hilera','posicion'].filter(c=>!cab.includes(c));
+ const m=leerCSV(t),cab=(m.shift()||[]).map(slug);const falta=['precinto','finca','lote','hilera','claro','planta'].filter(c=>!cab.includes(c));
  if(falta.length)return preguntar(`<h2>No se importó nada</h2><p>Al archivo le faltan estas columnas: ${falta.join(', ')}. Usá el CSV modelo como base.</p>`,'Entendido');
  const r=await sumarPlantas(m.map((x,i)=>({...Object.fromEntries(cab.map((c,j)=>[c,x[j]??''])),_fila:i+2})));
  await preguntar(`<h2>${r.ok} plantas importadas</h2>${r.err.length?`<p>${r.err.length} filas quedaron afuera:</p><p>${r.err.slice(0,12).map(esc).join('<br>')}</p>`:''}`,'Listo');pintar()};
 const csvCel=v=>{v=String(v??'');if(/^[=+@]|^-(?!\d)/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const aCSV=(c,f)=>'\ufeff'+[c.join(','),...f.map(o=>c.map(k=>csvCel(o[k])).join(','))].join('\r\n')+'\r\n';
-$('modelo').onclick=()=>bajar(new Blob([aCSV(COLS_PL,[{precinto:'3000001',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:91,posicion:12,panel:'nucleo',centinela:1,doble:1,yemas_totales:34},{precinto:'3000002',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:93,posicion:5,panel:'extendida',centinela:0,doble:0,yemas_totales:''}])],{type:'text/csv'}),'plantas_modelo.csv');
-document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=async()=>{const l=[];for(let i=0;i<20;i++){const a=i<10,n=i%10;l.push({precinto:'DEMO-'+p2(i+1),finca:'demo',lote:a?'DEMO_CLON':'DEMO_MASAL',material:a?'Clon demo':'Masal demo',hilera:(a?1:5)+(n>4?1:0),posicion:n%5*4+2,panel:n<4?'nucleo':'extendida',centinela:n===0?1:0,doble:n<2?1:0,yemas_totales:n<4?28+n:''})}
+$('modelo').onclick=()=>bajar(new Blob([aCSV(COLS_PL,[{precinto:'3000001',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:91,claro:3,planta:4,panel:'nucleo',centinela:1,doble:1,yemas_totales:34},{precinto:'3000002',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:93,claro:19,planta:4,panel:'extendida',centinela:0,doble:0,yemas_totales:''}])],{type:'text/csv'}),'plantas_modelo.csv');
+document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=async()=>{const l=[];for(let i=0;i<20;i++){const a=i<10,n=i%10;l.push({precinto:'DEMO-'+p2(i+1),finca:'demo',lote:a?'DEMO_CLON':'DEMO_MASAL',material:a?'Clon demo':'Masal demo',hilera:(a?1:5)+(n>4?1:0),claro:n%5*4+2,planta:n%7+1,panel:n<4?'nucleo':'extendida',centinela:n===0?1:0,doble:n<2?1:0,yemas_totales:n<4?28+n:''})}
  await sumarPlantas(l);aviso('20 plantas de demostración cargadas','ok');pintar()});
 $('demoX').onclick=async()=>{if(!await preguntar('<p>Se borran de este teléfono las plantas de demostración, sus registros y sus fotos. Tus plantas reales no se tocan.</p>','Borrar demostración','Cancelar'))return;
  const ps=[...plantas.values()].filter(p=>p.finca==='demo'),rs=[...regs.values()].filter(r=>r.finca==='demo');
  await tx(['plantas','registros','fotos'],'readwrite',(a,b,c)=>{ps.forEach(p=>a.delete(p.precinto));rs.forEach(r=>{b.delete(r.id);if(r.foto)c.delete(r.foto)})});
  if(ses?.finca==='demo'){ses.activa=false;ses.finca='';cfg.set('sesion',ses);cerrarPlanta()}await cargar();aviso('Demostración borrada','ok');pintar()};
 $('qrB').onclick=()=>{const lo=$('qrL').value,l=enOrden([...plantas.values()].filter(p=>p.finca+'|'+p.lote===lo));if(!l.length)return aviso('No hay plantas para imprimir.','mal');
- $('impresion').innerHTML=l.map(p=>{const q=qrcode(0,'Q');q.addData(p.precinto);q.make();return`<div class="et">${q.createSvgTag({cellSize:4,margin:16,scalable:true})}<div><b>${esc(p.precinto)}</b>${esc(p.lote)}<br>H${esc(p.hilera)} P${esc(p.posicion)}</div></div>`}).join('');window.print()};
+ $('impresion').innerHTML=l.map(p=>{const q=qrcode(0,'H');q.addData(p.precinto,/^\d+$/.test(p.precinto)?'Numeric':'Byte');q.make();return`<div class="et">${q.createSvgTag({cellSize:4,margin:16,scalable:true})}<div><b>${esc(p.precinto)}</b>${esc(p.lote)}<br>${esc(ubicC(p))}</div></div>`}).join('');window.print()};
 
 /* ---------- datos: resumen, copia y envio ---------- */
 const pend=()=>[...regs.values()].filter(r=>!r.enviado);
@@ -2770,7 +2775,7 @@ $('zip').onclick=async()=>{$('zip').disabled=true;try{const te=new TextEncoder()
 let enviando=false;
 async function llamar(accion,datos={}){
  const c=new AbortController(),t=setTimeout(()=>c.abort(),90000);let r;
- try{const x=await fetch(cfg.get('url'),{method:'POST',body:JSON.stringify({clave:cfg.get('clave',''),accion,...datos}),signal:c.signal,redirect:'follow'});r=JSON.parse(await x.text())}
+ try{const x=await fetch(cfg.get('url'),{method:'POST',body:JSON.stringify({clave:cfg.get('clave',''),accion:accion+'_v3',...datos}),signal:c.signal,redirect:'follow'});r=JSON.parse(await x.text())}
  catch(e){throw new Error(e instanceof SyntaxError?'La dirección respondió, pero no es la aplicación web de datos. Revisá que termine en /exec y que el acceso sea para cualquier persona.':'No hubo respuesta. Revisá la conexión a internet y la dirección.')}
  finally{clearTimeout(t)}
  if(!r.ok)throw new Error(r.error||'El servidor rechazó el envío.');return r}
@@ -2781,7 +2786,7 @@ async function enviar(){
  try{
   const nuevas=[...plantas.values()].filter(p=>p.nueva);
   if(nuevas.length){await llamar('plantas_nuevas',{plantas:nuevas.map(p=>COLS_PL.map(k=>p[k]))});await tx('plantas','readwrite',s=>{nuevas.forEach(p=>{delete p.nueva;s.put(p)})})}
-  const pe=pend();for(let i=0;i<pe.length;i+=100){m(`Enviando registros: ${i} de ${pe.length}`);const lote=pe.slice(i,i+100);const r=await llamar('registros_v2',{columnas:COLS,filas:lote.map(x=>COLS.map(k=>x[k]))});const okS=new Set(r.ids);
+  const pe=pend();for(let i=0;i<pe.length;i+=100){m(`Enviando registros: ${i} de ${pe.length}`);const lote=pe.slice(i,i+100);const r=await llamar('registros',{columnas:COLS,filas:lote.map(x=>COLS.map(k=>x[k]))});const okS=new Set(r.ids);
    // si la planta se corrigio mientras se enviaba, queda pendiente otra vez
    const li=lote.filter(x=>okS.has(x.id)&&regs.get(x.id)?.modificado===x.modificado);await tx('registros','readwrite',s=>{li.forEach(x=>{x.enviado=1;s.put(x)})})}
   const fs=(await todos('fotos')).filter(f=>!f.enviado).map(f=>f.nombre);let n=0;
