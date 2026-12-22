@@ -127,6 +127,9 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
       <div id="bYemas"><div class="rot" id="yR">Yemas en punta verde</div>
         <div class="yv"><button type="button" id="yMenos" aria-label="Una menos">−</button><output id="yN"></output><button type="button" id="yMas" aria-label="Una más">+</button></div>
         <div class="desl" id="yD"><input type="range" id="yemas" min="0" max="30" step="1" value="0" aria-labelledby="yR"></div></div>
+      <div id="bRacimos"><div class="rot" id="rR">Racimos en la planta</div>
+        <div class="yv"><button type="button" id="rMenos" aria-label="Uno menos">−</button><output id="rN"></output><button type="button" id="rMas" aria-label="Uno más">+</button></div>
+        <div class="desl" id="rD"><input type="range" id="racimos" min="0" max="40" step="1" value="0" aria-labelledby="rR"></div></div>
       <label class="c" id="bBrix">°Brix<input id="brix" inputmode="decimal" autocomplete="off"></label>
       <p id="noNucleo" class="aviso">Esta planta no es del panel núcleo, así que en madurez no se mide °Brix. Guardala solo si cambió su condición.</p>
       <label class="c">Observación (opcional)<input id="obsv" autocomplete="off"></label>
@@ -2483,7 +2486,7 @@ const ESTADOS={
  madurez:['Madurez (°Brix)','']};
 const NIVELES=[['0','nada','#fff','#17120f'],['1','< 25%','#f6dfe6','#17120f'],['2','25 a 50%','#e0a3b8','#17120f'],['3','50 a 75%','#96355a','#fff'],['4','> 75%','#4a0d27','#fff']];
 // Primero las columnas de texto y al final las numericas. Codigo.gs usa este mismo orden.
-const COLS=['id','id_pasada','fecha','hora','finca','lote','material','precinto','panel','estado','condicion','observador','es_doble','es_centinela','retroceso_confirmado','foto','observacion','equipo','modificado','hilera','claro','planta','nivel','yemas_brotadas','yemas_totales','brix','lat','lon','gps_precision_m','segundos'];
+const COLS=['id','id_pasada','fecha','hora','finca','lote','material','precinto','panel','estado','condicion','observador','es_doble','es_centinela','retroceso_confirmado','foto','observacion','equipo','modificado','hilera','claro','planta','nivel','yemas_brotadas','yemas_totales','brix','lat','lon','gps_precision_m','segundos','racimos'];
 const COLS_PL=['precinto','finca','lote','material','hilera','claro','planta','panel','centinela','doble','yemas_totales'];
 
 /* ---------- utilidades ---------- */
@@ -2618,7 +2621,7 @@ $('niv').innerHTML=NIVELES.map(n=>`<button type="button" data-n="${n[0]}" aria-p
 async function abrirPlanta(p){
  if(ses.finca!==p.finca){ses.finca=p.finca;cfg.set('sesion',ses)}
  const r=hechaHoy(p);actual={p,nivel:r&&r.nivel!==''?String(r.nivel):null,foto:null,fotoUrl:null,previa:r||null,t0:Date.now()};
- $('cond').value=r?.condicion||'normal';ponerYemas(r&&r.yemas_brotadas!==''?r.yemas_brotadas:null);$('brix').value=r?.brix??'';$('obsv').value=r?.observacion||'';$('q').value='';
+ $('cond').value=r?.condicion||'normal';ponerYemas(r&&r.yemas_brotadas!==''?r.yemas_brotadas:null);{const propio=r&&r.racimos!==''&&r.racimos!=null;ponerRacimos(propio?r.racimos:racimosPrevios(p.precinto),!propio)}$('brix').value=r?.brix??'';$('obsv').value=r?.observacion||'';$('q').value='';
  if(r?.foto){const f=await tx('fotos','readonly',o=>o.get(r.foto));if(f&&actual)actual.fotoUrl=URL.createObjectURL(new Blob([f.datos],{type:'image/jpeg'}))}
  ir('medir');
 }
@@ -2642,7 +2645,7 @@ function pintarCaptura(){
  $('pP').textContent=p.precinto;$('pD').textContent=`${p.lote}, ${ubic(p)}`;
  $('pM').innerHTML=(nuc?'<span class="marca">Núcleo</span>':'')+(p.centinela==='1'?'<span class="marca">Centinela</span>':'')+(p.doble==='1'?'<span class="marca">Doble observación</span>':'')+(llevaFoto(p)&&v?'<span class="marca">Lleva foto</span>':'');
  $('ya').hidden=!a.previa;$('crit').textContent=ESTADOS[ses.estado][1];
- $('bNivel').hidden=mad||!v;$('bYemas').hidden=!(ses.estado==='brotacion'&&nuc&&v);
+ $('bNivel').hidden=mad||!v;$('bYemas').hidden=!(ses.estado==='brotacion'&&nuc&&v);$('bRacimos').hidden=!(ses.estado==='cuaje'&&v);
  $('bBrix').hidden=!(mad&&nuc&&v);$('noNucleo').hidden=!(mad&&!nuc);
  $('niv').classList.toggle('elegido',a.nivel!==null);
  $('niv').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n===a.nivel));
@@ -2657,6 +2660,22 @@ function ponerYemas(v){if(!actual)return;const m=topeYemas(),y=$('yemas');y.max=
  d.onpointerdown=e=>{arr=true;d.setPointerCapture(e.pointerId);mover(e)};d.onpointermove=e=>{if(arr)mover(e)};d.onpointerup=d.onpointercancel=()=>arr=false}
 $('yemas').oninput=e=>ponerYemas(e.target.value);
 $('yMenos').onclick=()=>ponerYemas((actual.yemas??0)-1);$('yMas').onclick=()=>ponerYemas((actual.yemas??0)+1);
+// Deslizable de racimos. Se cuentan una sola vez por campana: si ya hay un conteo se prellena.
+const topeRacimos=()=>actual&&+actual.p.yemas_totales>0?Math.min(60,Math.max(20,2*+actual.p.yemas_totales)):40;
+function ponerRacimos(v,prev){if(!actual)return;const m=topeRacimos(),y=$('racimos');y.max=m;
+ actual.racimos=v===null||v===undefined?null:Math.max(0,Math.min(m,Math.round(+v)));
+ if(prev!==undefined)actual.racimosPrev=prev&&actual.racimos!==null;
+ const n=actual.racimos??0;y.value=n;y.style.setProperty('--p',100*n/m+'%');$('rD').classList.toggle('vacio',actual.racimos===null);
+ $('rN').innerHTML=actual.racimos===null?'Deslizá para contar':`<b>${n}</b> racimo${n===1?'':'s'}`+(actual.racimosPrev?' <small>(ya contados)</small>':'')}
+{const d=$('rD'),mover=e=>{const c=$('racimos').getBoundingClientRect(),r=22;ponerRacimos((e.clientX-c.left-r)/(c.width-2*r)*topeRacimos(),false)};let arr=false;
+ d.onpointerdown=e=>{arr=true;d.setPointerCapture(e.pointerId);mover(e)};d.onpointermove=e=>{if(arr)mover(e)};d.onpointerup=d.onpointercancel=()=>arr=false}
+$('racimos').oninput=e=>ponerRacimos(e.target.value,false);
+$('rMenos').onclick=()=>ponerRacimos((actual.racimos??0)-1,false);$('rMas').onclick=()=>ponerRacimos((actual.racimos??0)+1,false);
+// El conteo mas reciente de esta planta: primero este telefono, despues lo bajado del equipo.
+function racimosPrevios(precinto){let f='',n=null;
+ for(const r of regs.values())if(r.precinto===precinto&&r.racimos!==''&&r.racimos!=null&&r.fecha>=f){f=r.fecha;n=+r.racimos}
+ if(n===null){const v=previos.get('racimos|'+precinto);if(v!==undefined&&v!=='')n=+v}
+ return n}
 $('cond').onchange=()=>pintarCaptura();
 $('pX').onclick=()=>{cerrarPlanta();pintar()};
 $('q').oninput=()=>{const t=$('q').value.trim().toLowerCase();const l=t?enOrden([...plantas.values()]).filter(p=>p.precinto.toLowerCase().includes(t)).slice(0,8):[];
@@ -2684,9 +2703,10 @@ let guardando=false;
 $('guardar').onclick=async()=>{if(guardando||!actual)return;guardando=true;$('guardar').disabled=true;try{await guardar()}catch(e){aviso(e?.name==='QuotaExceededError'?'El teléfono se quedó sin espacio. Enviá los datos y borrá fotos ya enviadas.':'No se pudo guardar. Probá de nuevo.','mal')}finally{guardando=false;$('guardar').disabled=false}};
 async function guardar(){
  if(ses.fecha!==hoy()){aviso('Cambió el día: volvé a empezar la pasada.','mal');cerrarPlanta();pintar();return}
- const a=actual,p=a.p,v=viva(),mad=ses.estado==='madurez',nuc=p.panel==='nucleo';let nivel='',yb='',bx='',ret='0';
+ const a=actual,p=a.p,v=viva(),mad=ses.estado==='madurez',nuc=p.panel==='nucleo';let nivel='',yb='',bx='',rac='',ret='0';
  if(!mad&&v){if(a.nivel===null)return aviso('Elegí un nivel de 0 a 4.','mal');nivel=+a.nivel}
  if(ses.estado==='brotacion'&&nuc&&v){yb=a.yemas;if(yb===null)return aviso('Marcá las yemas en punta verde (si no hay, llevalo a 0).','mal')}
+ if(ses.estado==='cuaje'&&v){rac=a.racimos;if(rac===null)return aviso('Contá los racimos de la planta (si no tiene, llevalo a 0).','mal')}
  if(mad&&nuc&&v){bx=num($('brix').value);if(bx===''||!(bx>=5&&bx<=32))return aviso('Escribí un °Brix entre 5 y 32.','mal')}
  const prev=nivel===''?null:pasadaPrevia(p.precinto,ses.estado);
  if(prev&&nivel<prev.nivel){if(!await preguntar(`<h2>El nivel ${nivel} es menor que el de la pasada del ${fechaLinda(prev.fecha)}</h2><p>Mirá de nuevo la planta y el precinto antes de confirmar.</p>`,`Confirmar nivel ${nivel}`,'Corregir'))return;ret='1'}
@@ -2694,7 +2714,7 @@ async function guardar(){
  const d=new Date(),f=hoy(d),id=idReg(p),nf=v?(a.foto?[slug(p.precinto),f,ses.estado,slug(ses.observador)].join('_')+'.jpg':(a.previa?.foto||'')):'';
  const g=gps&&Date.now()-gps.t<120000?gps:null;
  const r={id,id_pasada:[f,p.finca,ses.estado].join('_'),fecha:f,hora:a.previa?.hora||horaDe(d),finca:p.finca,lote:p.lote,material:p.material,precinto:p.precinto,panel:p.panel,estado:ses.estado,condicion:$('cond').value,observador:ses.observador,es_doble:p.doble,es_centinela:p.centinela,retroceso_confirmado:ret,foto:nf,observacion:$('obsv').value.trim(),equipo:cfg.get('equipo'),modificado:d.toISOString(),
-  hilera:p.hilera,claro:p.claro,planta:p.planta,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),enviado:0};
+  hilera:p.hilera,claro:p.claro,planta:p.planta,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),racimos:rac,enviado:0};
  const datos=a.foto&&nf?await a.foto.arrayBuffer():null;
  await tx(['registros','fotos'],'readwrite',(o,fo)=>{o.put(r);if(datos)fo.put({nombre:nf,lote:p.lote,datos,enviado:0});else if(!nf&&a.previa?.foto)fo.delete(a.previa.foto)});
  regs.set(id,r);ses.ultimo=p.precinto;cfg.set('sesion',ses);navigator.vibrate?.([40,40,40]);
@@ -2820,7 +2840,7 @@ async function enviar(){
    const ah=await tx('fotos','readonly',o=>o.get(no));if(ah&&ah.datos.byteLength===f.datos.byteLength){ah.enviado=1;await tx('fotos','readwrite',o=>o.put(ah))}n++}
   m('Bajando la lista y las pasadas del equipo');const r=await llamar('estado');
   if(r.plantas.length){await sumarPlantas(r.plantas.map(x=>Object.fromEntries(COLS_PL.map((k,i)=>[k,x[i]]))),true)}
-  await tx('previos','readwrite',s=>{s.clear();for(const[k,v]of Object.entries(r.previos))s.put({k,v})});
+  await tx('previos','readwrite',s=>{s.clear();for(const[k,v]of Object.entries(r.previos))s.put({k,v});for(const[k,v]of Object.entries(r.racimos||{}))s.put({k:'racimos|'+k,v})});
   const d=new Date();cfg.set('ultEnvio',fechaLinda(hoy(d))+' '+horaDe(d).slice(0,5));await cargar();enviando=false;$('enviar').disabled=false;aviso('Todo enviado','ok');pintar();
  }catch(e){enviando=false;$('enviar').disabled=false;await cargar();await pintarDatos();m(e.message+' Lo que faltó sigue guardado en el teléfono.');aviso('No se completó el envío','mal')}}
 $('enviar').onclick=enviar;
