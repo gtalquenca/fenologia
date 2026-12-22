@@ -31,6 +31,11 @@ nav button[aria-current=page]{color:var(--uva);border-top-color:var(--uva)}
 h2{font-size:20px;margin:18px 0 8px;line-height:1.25}
 p{margin:6px 0 10px}
 .chico{font-size:15px;color:var(--gris)}
+.rot{margin:12px 0 4px;font-weight:600}
+.fichas{display:flex;flex-wrap:wrap;gap:8px}
+.fichas button{min-height:52px;border-radius:10px;border:1.5px solid #6d625b;background:#fff;padding:0 18px;font-weight:600}
+.fichas button[aria-pressed=true]{background:var(--uva);color:#fff;border-color:var(--uva)}
+.fichas button.mas{border-style:dashed;color:var(--uva)}
 label.c{display:block;margin:12px 0 0;font-weight:600}
 label.c input,label.c select{display:block;width:100%;margin-top:4px;font-weight:400}
 input,select{min-height:50px;border:1.5px solid #8d837b;border-radius:8px;background:#fff;padding:0 12px;width:100%}
@@ -56,6 +61,16 @@ input[type=checkbox]{width:26px;min-height:26px;margin:0}
 .niveles button[aria-pressed=true]{outline:4px solid #000;outline-offset:1px;box-shadow:0 0 0 1px #fff inset}
 .niveles button[aria-pressed=true]::after{content:"✓";position:absolute;top:2px;right:6px;font-weight:800}
 .niveles.elegido button[aria-pressed=false]{opacity:.45}
+.yv{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.yv button{width:64px;min-height:54px;border-radius:10px;border:1.5px solid #6d625b;background:#fff;font-size:26px;font-weight:700}
+.yv output{flex:1;text-align:center;font-size:17px}.yv output b{font-size:32px;line-height:1.1}
+.desl{padding:10px 0;touch-action:none;cursor:pointer}
+.desl input{-webkit-appearance:none;appearance:none;pointer-events:none;display:block;width:100%;min-height:44px;height:44px;margin:0;padding:0;border:0;background:none}
+.desl input::-webkit-slider-runnable-track{height:16px;border-radius:8px;border:1.5px solid #6d625b;background:linear-gradient(90deg,var(--uva2) var(--p,0%),#fff var(--p,0%))}
+.desl input::-moz-range-track{height:16px;border-radius:8px;border:1.5px solid #6d625b;background:linear-gradient(90deg,var(--uva2) var(--p,0%),#fff var(--p,0%))}
+.desl input::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:44px;margin-top:-15.5px;border-radius:50%;background:var(--uva);border:4px solid #fff;box-shadow:0 0 0 2px var(--uva)}
+.desl input::-moz-range-thumb{box-sizing:border-box;width:44px;height:44px;border-radius:50%;background:var(--uva);border:4px solid #fff;box-shadow:0 0 0 2px var(--uva)}
+.desl.vacio input{opacity:.55}
 .aviso{border:2px solid var(--alerta);background:#fff3ee;border-radius:10px;padding:10px 12px;margin:10px 0}
 .lista{list-style:none;margin:8px 0;padding:0;border-top:1px solid var(--linea)}
 .lista button{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;background:none;border:0;border-bottom:1px solid var(--linea);min-height:54px;padding:8px 2px;align-items:center}
@@ -88,13 +103,9 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
     <h2>Empezar una pasada</h2>
     <div id="sinPlantas" class="aviso" hidden>Todavía no hay plantas cargadas. Podés practicar con plantas de demostración o importar tu lista en Datos.
       <button type="button" class="btn" data-demo>Cargar demostración</button></div>
-    <label class="c">Observador<input id="sObs" list="obsL" required autocomplete="off" placeholder="Nombre y apellido"><datalist id="obsL"></datalist></label>
+    <div class="c rot" id="obsR">Observador</div><div class="fichas" id="obsF" role="group" aria-labelledby="obsR"></div>
     <label class="c">Finca<select id="sFinca" required></select></label>
     <label class="c">Estado fenológico<select id="sEstado" required></select></label>
-    <div class="fila">
-      <label class="c">Cielo<select id="sCielo" required><option value="">Elegir</option><option value="despejado">Despejado</option><option value="parcial">Parcialmente nublado</option><option value="nublado">Nublado</option><option value="lluvia">Lluvia o llovizna</option></select></label>
-      <label class="c">Temperatura (°C)<input id="sTemp" inputmode="decimal" autocomplete="off"></label>
-    </div>
     <button class="btn p">Empezar</button>
   </form>
   <div id="captura" hidden>
@@ -110,7 +121,9 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
       <div id="ya" class="chico" hidden>Ya la registraste hoy. Si guardás, se corrige ese registro.</div>
       <label class="c">Condición<select id="cond"><option value="normal">Normal</option><option value="danada">Dañada</option><option value="replante">Replante</option><option value="faltante">Faltante</option><option value="muerta">Muerta</option></select></label>
       <div id="bNivel"><p class="chico" id="crit"></p><div class="niveles" id="niv"></div></div>
-      <label class="c" id="bYemas">Yemas en punta verde<input id="yemas" inputmode="numeric" autocomplete="off"><span class="chico" id="yTot"></span></label>
+      <div id="bYemas"><div class="rot" id="yR">Yemas en punta verde</div>
+        <div class="yv"><button type="button" id="yMenos" aria-label="Una menos">−</button><output id="yN"></output><button type="button" id="yMas" aria-label="Una más">+</button></div>
+        <div class="desl" id="yD"><input type="range" id="yemas" min="0" max="30" step="1" value="0" aria-labelledby="yR"></div></div>
       <label class="c" id="bBrix">°Brix<input id="brix" inputmode="decimal" autocomplete="off"></label>
       <p id="noNucleo" class="aviso">Esta planta no es del panel núcleo, así que en madurez no se mide °Brix. Guardala solo si cambió su condición.</p>
       <label class="c">Observación (opcional)<input id="obsv" autocomplete="off"></label>
@@ -2466,7 +2479,7 @@ const ESTADOS={
  madurez:['Madurez (°Brix)','']};
 const NIVELES=[['0','nada','#fff','#17120f'],['1','< 25%','#f6dfe6','#17120f'],['2','25 a 50%','#e0a3b8','#17120f'],['3','50 a 75%','#96355a','#fff'],['4','> 75%','#4a0d27','#fff']];
 // Primero las columnas de texto y al final las numericas. Codigo.gs usa este mismo orden.
-const COLS=['id','id_pasada','fecha','hora','finca','lote','material','precinto','panel','estado','condicion','observador','es_doble','es_centinela','retroceso_confirmado','foto','cielo','observacion','equipo','modificado','hilera','posicion','nivel','yemas_brotadas','yemas_totales','brix','lat','lon','gps_precision_m','temperatura','segundos'];
+const COLS=['id','id_pasada','fecha','hora','finca','lote','material','precinto','panel','estado','condicion','observador','es_doble','es_centinela','retroceso_confirmado','foto','observacion','equipo','modificado','hilera','posicion','nivel','yemas_brotadas','yemas_totales','brix','lat','lon','gps_precision_m','segundos'];
 const COLS_PL=['precinto','finca','lote','material','hilera','posicion','panel','centinela','doble','yemas_totales'];
 
 /* ---------- utilidades ---------- */
@@ -2520,21 +2533,32 @@ const idReg=(p,s=ses)=>[hoy(),p.precinto,s.estado,slug(s.observador)].join('|');
 const hechaHoy=p=>regs.get(idReg(p));
 
 /* ---------- sesion ---------- */
+const OBS=['Nico','Bocha','Roy'];let obsSel=ses?.observador||null;
+const obsTodos=()=>[...OBS,...cfg.get('obs_extra',[])];
+function pintarObs(){const l=obsTodos();if(!l.includes(obsSel))obsSel=null;
+ $('obsF').innerHTML=l.map(o=>`<button type="button" data-o="${esc(o)}" aria-pressed="${o===obsSel}">${esc(o)}</button>`).join('')+'<button type="button" class="mas">+ Agregar</button>'}
+$('obsF').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.o){obsSel=b.dataset.o;pintarObs()}else formObs()};
+function formObs(){const d=$('dlg'),ex=cfg.get('obs_extra',[]);
+ d.innerHTML=`<form><h2>Agregar observador</h2><label class="c">Nombre<input name="n" required maxlength="40" autocomplete="off"></label><button class="btn p">Agregar</button><button type="button" class="btn" data-x>Cancelar</button>${ex.map((o,i)=>`<button type="button" class="btn baja" data-q="${i}">Quitar a ${esc(o)} de la lista</button>`).join('')}</form>`;
+ d.querySelector('[data-x]').onclick=()=>d.close();
+ d.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{ex.splice(+b.dataset.q,1);cfg.set('obs_extra',ex);d.close();pintarObs()});
+ d.querySelector('form').onsubmit=e=>{e.preventDefault();const n=e.target.n.value.trim().replace(/\s+/g,' ');if(!slug(n))return;
+  const ya=obsTodos().find(o=>slug(o)===slug(n));if(!ya){ex.push(n);cfg.set('obs_extra',ex)}obsSel=ya||n;d.close();pintarObs()};
+ d.showModal()}
 $('sEstado').innerHTML='<option value="">Elegir</option>'+Object.entries(ESTADOS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
 function pintarSesion(){
  const f=[...new Set([...plantas.values()].map(p=>p.finca))];
  $('sinPlantas').hidden=f.length>0;
  $('sFinca').innerHTML=(f.length===1?'':'<option value="">Elegir</option>')+f.map(x=>`<option value="${esc(x)}">${esc(lindo(x))}</option>`).join('');
- $('obsL').innerHTML=cfg.get('observadores',[]).map(o=>`<option value="${esc(o)}">`).join('');
- if(ses){$('sObs').value=ses.observador;if(f.includes(ses.finca))$('sFinca').value=ses.finca;$('sEstado').value=ses.estado}
+ pintarObs();
+ if(ses){if(f.includes(ses.finca))$('sFinca').value=ses.finca;$('sEstado').value=ses.estado}
 }
 $('fSesion').onsubmit=e=>{e.preventDefault();
- const t=num($('sTemp').value);if(Number.isNaN(t)||(t!==''&&(t<-15||t>50)))return aviso('Revisá la temperatura.','mal');
- const o=$('sObs').value.trim().replace(/\s+/g,' ');if(!slug(o))return aviso('Escribí el nombre del observador.','mal');
- ses={observador:o,finca:$('sFinca').value,estado:$('sEstado').value,cielo:$('sCielo').value,temperatura:t,fecha:hoy(),activa:true};
- cfg.set('sesion',ses);cfg.set('observadores',[...new Set([o,...cfg.get('observadores',[])])].slice(0,12));
+ if(!obsSel)return aviso('Elegí quién observa.','mal');
+ ses={observador:obsSel,finca:$('sFinca').value,estado:$('sEstado').value,fecha:hoy(),activa:true};
+ cfg.set('sesion',ses);
  navigator.storage?.persist?.();actual=null;ultCod='';pintar()};
-$('hB').onclick=async()=>{if(actual&&!await preguntar('<p>Hay una planta abierta sin guardar. ¿Salir igual?</p>','Salir sin guardar','Volver'))return;actual=null;ses.activa=false;cfg.set('sesion',ses);$('sCielo').value='';$('sTemp').value='';pintar()};
+$('hB').onclick=async()=>{if(actual&&!await preguntar('<p>Hay una planta abierta sin guardar. ¿Salir igual?</p>','Salir sin guardar','Volver'))return;actual=null;ses.activa=false;cfg.set('sesion',ses);pintar()};
 
 /* ---------- camara y lectura de QR ---------- */
 let stream=null,pidiendo=false,ultCod='',ultVisto=0,gps=null,gpsId=null,wl=null;
@@ -2583,7 +2607,7 @@ let actual=null; // {p, nivel, foto:Blob|null, fotoUrl, previa, t0}
 $('niv').innerHTML=NIVELES.map(n=>`<button type="button" data-n="${n[0]}" aria-pressed="false" style="--c:${n[2]};--t:${n[3]}"><b>${n[0]}</b><span>${esc(n[1])}</span></button>`).join('');
 async function abrirPlanta(p){
  const r=hechaHoy(p);actual={p,nivel:r&&r.nivel!==''?String(r.nivel):null,foto:null,fotoUrl:null,previa:r||null,t0:Date.now()};
- $('cond').value=r?.condicion||'normal';$('yemas').value=r?.yemas_brotadas??'';$('brix').value=r?.brix??'';$('obsv').value=r?.observacion||'';$('q').value='';
+ $('cond').value=r?.condicion||'normal';ponerYemas(r&&r.yemas_brotadas!==''?r.yemas_brotadas:null);$('brix').value=r?.brix??'';$('obsv').value=r?.observacion||'';$('q').value='';
  if(r?.foto){const f=await tx('fotos','readonly',o=>o.get(r.foto));if(f&&actual)actual.fotoUrl=URL.createObjectURL(new Blob([f.datos],{type:'image/jpeg'}))}
  ir('medir');
 }
@@ -2607,12 +2631,21 @@ function pintarCaptura(){
  $('pP').textContent=p.precinto;$('pD').textContent=`${p.lote}, hilera ${p.hilera}, posición ${p.posicion}`;
  $('pM').innerHTML=(nuc?'<span class="marca">Núcleo</span>':'')+(p.centinela==='1'?'<span class="marca">Centinela</span>':'')+(p.doble==='1'?'<span class="marca">Doble observación</span>':'')+(llevaFoto(p)&&v?'<span class="marca">Lleva foto</span>':'');
  $('ya').hidden=!a.previa;$('crit').textContent=ESTADOS[ses.estado][1];
- $('bNivel').hidden=mad||!v;$('bYemas').hidden=!(ses.estado==='brotacion'&&nuc&&v);$('yTot').textContent=p.yemas_totales!==''?`Dejadas en poda: ${p.yemas_totales}`:'Sin yemas de poda cargadas en la lista';
+ $('bNivel').hidden=mad||!v;$('bYemas').hidden=!(ses.estado==='brotacion'&&nuc&&v);
  $('bBrix').hidden=!(mad&&nuc&&v);$('noNucleo').hidden=!(mad&&!nuc);
  $('niv').classList.toggle('elegido',a.nivel!==null);
  $('niv').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n===a.nivel));
 }
 $('niv').onclick=e=>{const b=e.target.closest('button');if(b&&actual){actual.nivel=b.dataset.n;pintarCaptura()}};
+// Deslizable de yemas. Vacio hasta que se toca: un 0 tiene que ser un 0 elegido.
+const topeYemas=()=>actual&&+actual.p.yemas_totales>0?+actual.p.yemas_totales:60;
+function ponerYemas(v){if(!actual)return;const m=topeYemas(),y=$('yemas');y.max=m;actual.yemas=v===null?null:Math.max(0,Math.min(m,Math.round(+v)));
+ const n=actual.yemas??0;y.value=n;y.style.setProperty('--p',100*n/m+'%');$('yD').classList.toggle('vacio',actual.yemas===null);
+ $('yN').innerHTML=actual.yemas===null?'Deslizá para marcar':`<b>${n}</b>`+(actual.p.yemas_totales!==''?` de ${m}`:'')}
+{const d=$('yD'),mover=e=>{const c=$('yemas').getBoundingClientRect(),r=22;ponerYemas((e.clientX-c.left-r)/(c.width-2*r)*topeYemas())};let arr=false;
+ d.onpointerdown=e=>{arr=true;d.setPointerCapture(e.pointerId);mover(e)};d.onpointermove=e=>{if(arr)mover(e)};d.onpointerup=d.onpointercancel=()=>arr=false}
+$('yemas').oninput=e=>ponerYemas(e.target.value);
+$('yMenos').onclick=()=>ponerYemas((actual.yemas??0)-1);$('yMas').onclick=()=>ponerYemas((actual.yemas??0)+1);
 $('cond').onchange=()=>pintarCaptura();
 $('pX').onclick=()=>{cerrarPlanta();pintar()};
 $('q').oninput=()=>{const t=$('q').value.trim().toLowerCase();const l=t?deFinca().filter(p=>p.precinto.toLowerCase().includes(t)).slice(0,8):[];
@@ -2642,16 +2675,15 @@ async function guardar(){
  if(ses.fecha!==hoy()){aviso('Cambió el día: volvé a empezar la pasada.','mal');cerrarPlanta();pintar();return}
  const a=actual,p=a.p,v=viva(),mad=ses.estado==='madurez',nuc=p.panel==='nucleo';let nivel='',yb='',bx='',ret='0';
  if(!mad&&v){if(a.nivel===null)return aviso('Elegí un nivel de 0 a 4.','mal');nivel=+a.nivel}
- if(ses.estado==='brotacion'&&nuc&&v){yb=num($('yemas').value);if(yb===''||!Number.isInteger(yb)||yb<0)return aviso('Escribí cuántas yemas hay en punta verde.','mal');
-  if(p.yemas_totales!==''&&yb>+p.yemas_totales)return aviso(`No puede superar las ${p.yemas_totales} yemas dejadas en poda.`,'mal')}
+ if(ses.estado==='brotacion'&&nuc&&v){yb=a.yemas;if(yb===null)return aviso('Marcá las yemas en punta verde (si no hay, llevalo a 0).','mal')}
  if(mad&&nuc&&v){bx=num($('brix').value);if(bx===''||!(bx>=5&&bx<=32))return aviso('Escribí un °Brix entre 5 y 32.','mal')}
  const prev=nivel===''?null:pasadaPrevia(p.precinto,ses.estado);
  if(prev&&nivel<prev.nivel){if(!await preguntar(`<h2>El nivel ${nivel} es menor que el de la pasada del ${fechaLinda(prev.fecha)}</h2><p>Mirá de nuevo la planta y el precinto antes de confirmar.</p>`,`Confirmar nivel ${nivel}`,'Corregir'))return;ret='1'}
  if(llevaFoto(p)&&v&&!a.fotoUrl&&!a.previa?.foto&&!await preguntar('<h2>Falta la foto</h2><p>Esta planta es de doble observación o centinela y lleva foto.</p>','Guardar sin foto','Volver a la foto'))return;
  const d=new Date(),f=hoy(d),id=idReg(p),nf=v?(a.foto?[slug(p.precinto),f,ses.estado,slug(ses.observador)].join('_')+'.jpg':(a.previa?.foto||'')):'';
  const g=gps&&Date.now()-gps.t<120000?gps:null;
- const r={id,id_pasada:[f,ses.finca,ses.estado].join('_'),fecha:f,hora:a.previa?.hora||horaDe(d),finca:p.finca,lote:p.lote,material:p.material,precinto:p.precinto,panel:p.panel,estado:ses.estado,condicion:$('cond').value,observador:ses.observador,es_doble:p.doble,es_centinela:p.centinela,retroceso_confirmado:ret,foto:nf,cielo:ses.cielo,observacion:$('obsv').value.trim(),equipo:cfg.get('equipo'),modificado:d.toISOString(),
-  hilera:p.hilera,posicion:p.posicion,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',temperatura:ses.temperatura,segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),enviado:0};
+ const r={id,id_pasada:[f,ses.finca,ses.estado].join('_'),fecha:f,hora:a.previa?.hora||horaDe(d),finca:p.finca,lote:p.lote,material:p.material,precinto:p.precinto,panel:p.panel,estado:ses.estado,condicion:$('cond').value,observador:ses.observador,es_doble:p.doble,es_centinela:p.centinela,retroceso_confirmado:ret,foto:nf,observacion:$('obsv').value.trim(),equipo:cfg.get('equipo'),modificado:d.toISOString(),
+  hilera:p.hilera,posicion:p.posicion,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),enviado:0};
  const datos=a.foto&&nf?await a.foto.arrayBuffer():null;
  await tx(['registros','fotos'],'readwrite',(o,fo)=>{o.put(r);if(datos)fo.put({nombre:nf,lote:p.lote,datos,enviado:0});else if(!nf&&a.previa?.foto)fo.delete(a.previa.foto)});
  regs.set(id,r);ses.ultimo=p.precinto;cfg.set('sesion',ses);navigator.vibrate?.([40,40,40]);
@@ -2747,7 +2779,7 @@ async function enviar(){
  try{
   const nuevas=[...plantas.values()].filter(p=>p.nueva);
   if(nuevas.length){await llamar('plantas_nuevas',{plantas:nuevas.map(p=>COLS_PL.map(k=>p[k]))});await tx('plantas','readwrite',s=>{nuevas.forEach(p=>{delete p.nueva;s.put(p)})})}
-  const pe=pend();for(let i=0;i<pe.length;i+=100){m(`Enviando registros: ${i} de ${pe.length}`);const lote=pe.slice(i,i+100);const r=await llamar('registros',{columnas:COLS,filas:lote.map(x=>COLS.map(k=>x[k]))});const okS=new Set(r.ids);
+  const pe=pend();for(let i=0;i<pe.length;i+=100){m(`Enviando registros: ${i} de ${pe.length}`);const lote=pe.slice(i,i+100);const r=await llamar('registros_v2',{columnas:COLS,filas:lote.map(x=>COLS.map(k=>x[k]))});const okS=new Set(r.ids);
    // si la planta se corrigio mientras se enviaba, queda pendiente otra vez
    const li=lote.filter(x=>okS.has(x.id)&&regs.get(x.id)?.modificado===x.modificado);await tx('registros','readwrite',s=>{li.forEach(x=>{x.enviado=1;s.put(x)})})}
   const fs=(await todos('fotos')).filter(f=>!f.enviado).map(f=>f.nombre);let n=0;
