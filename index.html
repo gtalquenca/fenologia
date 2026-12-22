@@ -103,12 +103,13 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
   <form id="fSesion">
     <img class="logo" src="logo-ciw.png" alt="Catena Institute of Wine" width="900" height="425">
     <h2>Empezar una pasada</h2>
-    <div id="sinPlantas" class="aviso" hidden>Todavía no hay plantas cargadas. Podés practicar con plantas de demostración o importar tu lista en Datos.
-      <button type="button" class="btn" data-demo>Cargar demostración</button></div>
+    <div id="sinPlantas" class="aviso" hidden><span id="sinTxt"></span>
+      <button type="button" class="btn p" data-imp>Importar lista (CSV)</button>
+      <button type="button" class="btn" data-demo>Practicar con la demostración</button></div>
     <div class="c rot" id="obsR">Observador</div><div class="fichas" id="obsF" role="group" aria-labelledby="obsR"></div>
-    <label class="c">Finca<select id="sFinca" required></select></label>
     <label class="c">Estado fenológico<select id="sEstado" required></select></label>
     <button class="btn p">Empezar</button>
+    <p class="chico">La finca y el material se toman solos al escanear cada planta.</p>
   </form>
   <div id="captura" hidden>
     <div id="visor"><video id="vid" playsinline muted autoplay hidden></video><img id="fotoV" alt="Foto de la planta" hidden><div class="marco" id="marco"></div><div class="msg" id="visorMsg" hidden></div><button id="btnFoto" hidden>Sacar foto</button></div>
@@ -148,7 +149,7 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
   <p class="chico">La copia trae todos los registros en CSV y las fotos que siguen en este teléfono. No necesita señal.</p>
   <details><summary>Lista de plantas y códigos QR</summary>
     <p id="nPl"></p>
-    <button class="btn" id="impB">Importar lista (CSV)</button><input type="file" id="imp" accept=".csv,text/csv,text/plain" hidden>
+    <button class="btn" data-imp>Importar lista (CSV)</button><input type="file" id="imp" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
     <button class="btn" id="modelo">Descargar CSV modelo</button>
     <label class="c">Etiquetas QR de<select id="qrL"></select></label>
     <button class="btn" id="qrB">Imprimir etiquetas QR</button>
@@ -2527,7 +2528,7 @@ function ir(v){vista=v;for(const x of['medir','plantas','datos'])$('v-'+x).hidde
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>ir(b.dataset.v));
 function pintar(){
  const a=sesActiva();
- if(a){const t=deFinca(),h=t.filter(p=>hechaHoy(p)).length;$('hT').textContent=ESTADOS[ses.estado][0]+', '+lindo(ses.finca);$('hS').textContent=`${ses.observador}: ${h} de ${t.length} hoy`}
+ if(a){const t=deFinca(),h=t.filter(p=>hechaHoy(p)).length;$('hT').textContent=ESTADOS[ses.estado][0]+(ses.finca?', '+lindo(ses.finca):'');$('hS').textContent=`${ses.observador}: ${h} de ${t.length} hoy`}
  else{$('hT').textContent='Fenología Malbec';$('hS').textContent=''}
  $('hB').hidden=!a||vista!=='medir';
  $('fSesion').hidden=!!a;$('captura').hidden=!a;
@@ -2535,7 +2536,8 @@ function pintar(){
  if(vista==='plantas')pintarPlantas();if(vista==='datos')pintarDatos();
  if(vista==='medir'&&a&&!document.hidden)camara();else apagar();
 }
-const deFinca=()=>enOrden([...plantas.values()].filter(p=>p.finca===ses.finca));
+// La finca en curso es la de la ultima planta abierta. Hasta escanear la primera, valen todas.
+const deFinca=()=>enOrden([...plantas.values()].filter(p=>!ses.finca||p.finca===ses.finca));
 const idReg=(p,s=ses)=>[hoy(),p.precinto,s.estado,slug(s.observador)].join('|');
 const hechaHoy=p=>regs.get(idReg(p));
 
@@ -2554,15 +2556,16 @@ function formObs(){const d=$('dlg'),ex=cfg.get('obs_extra',[]);
  d.showModal()}
 $('sEstado').innerHTML='<option value="">Elegir</option>'+Object.entries(ESTADOS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
 function pintarSesion(){
- const f=[...new Set([...plantas.values()].map(p=>p.finca))];
- $('sinPlantas').hidden=f.length>0;
- $('sFinca').innerHTML=(f.length===1?'':'<option value="">Elegir</option>')+f.map(x=>`<option value="${esc(x)}">${esc(lindo(x))}</option>`).join('');
+ const n=plantas.size,demo=n>0&&[...plantas.values()].every(p=>p.finca==='demo');
+ $('sinPlantas').hidden=n>0&&!demo;$('sinPlantas').querySelector('[data-demo]').hidden=demo;
+ $('sinTxt').textContent=demo?'Por ahora solo están cargadas las plantas de demostración. Para medir las reales, importá la lista plantas_app.csv.':'Todavía no hay plantas cargadas en este teléfono.';
  pintarObs();
- if(ses){if(f.includes(ses.finca))$('sFinca').value=ses.finca;$('sEstado').value=ses.estado}
+ if(ses){$('sEstado').value=ses.estado}
 }
 $('fSesion').onsubmit=e=>{e.preventDefault();
  if(!obsSel)return aviso('Elegí quién observa.','mal');
- ses={observador:obsSel,finca:$('sFinca').value,estado:$('sEstado').value,fecha:hoy(),activa:true};
+ if(!plantas.size)return aviso('Primero cargá la lista de plantas.','mal');
+ ses={observador:obsSel,finca:ses?.fecha===hoy()&&[...plantas.values()].some(p=>p.finca===ses.finca)?ses.finca:'',estado:$('sEstado').value,fecha:hoy(),activa:true};
  cfg.set('sesion',ses);
  navigator.storage?.persist?.();actual=null;ultCod='';pintar()};
 $('hB').onclick=async()=>{if(actual&&!await preguntar('<p>Hay una planta abierta sin guardar. ¿Salir igual?</p>','Salir sin guardar','Volver'))return;actual=null;ses.activa=false;cfg.set('sesion',ses);pintar()};
@@ -2605,7 +2608,6 @@ async function leer(){
 async function leido(cod){
  navigator.vibrate?.(60);const p=plantas.get(cod);
  if(!p){if(await preguntar(`<h2>El precinto ${esc(cod)} no está en la lista</h2><p>Podés agregarlo ahora o seguir con otra planta.</p>`,'Agregar planta','Seguir'))formPlanta(cod);ultVisto=Date.now();return}
- if(p.finca!==ses.finca){await preguntar(`<h2>Esta planta es de ${esc(lindo(p.finca))}</h2><p>La pasada abierta es de ${esc(lindo(ses.finca))}. Revisá la finca con el botón Cambiar.</p>`,'Entendido');ultVisto=Date.now();return}
  abrirPlanta(p);
 }
 
@@ -2613,6 +2615,7 @@ async function leido(cod){
 let actual=null; // {p, nivel, foto:Blob|null, fotoUrl, previa, t0}
 $('niv').innerHTML=NIVELES.map(n=>`<button type="button" data-n="${n[0]}" aria-pressed="false" style="--c:${n[2]};--t:${n[3]}"><b>${n[0]}</b><span>${esc(n[1])}</span></button>`).join('');
 async function abrirPlanta(p){
+ if(ses.finca!==p.finca){ses.finca=p.finca;cfg.set('sesion',ses)}
  const r=hechaHoy(p);actual={p,nivel:r&&r.nivel!==''?String(r.nivel):null,foto:null,fotoUrl:null,previa:r||null,t0:Date.now()};
  $('cond').value=r?.condicion||'normal';ponerYemas(r&&r.yemas_brotadas!==''?r.yemas_brotadas:null);$('brix').value=r?.brix??'';$('obsv').value=r?.observacion||'';$('q').value='';
  if(r?.foto){const f=await tx('fotos','readonly',o=>o.get(r.foto));if(f&&actual)actual.fotoUrl=URL.createObjectURL(new Blob([f.datos],{type:'image/jpeg'}))}
@@ -2632,7 +2635,7 @@ function pintarCaptura(){
  if(!a){
   $('qRes').innerHTML='';const l=deFinca();let i=0;
   if(ses.ultimo){const k=l.findIndex(p=>p.precinto===ses.ultimo);if(k>=0)i=k+1}
-  const s=[...l.slice(i),...l.slice(0,i)].find(p=>!hechaHoy(p));$('sig').hidden=!l.length;$('sig').disabled=!s;
+  const s=[...l.slice(i),...l.slice(0,i)].find(p=>!hechaHoy(p));$('sig').hidden=!l.length||!ses.finca;$('sig').disabled=!s;
   $('sig').textContent=s?`Siguiente del recorrido: ${s.precinto} (${s.lote}, ${ubicC(s)})`:'Finca completa: no faltan plantas hoy';$('sig').onclick=()=>s&&abrirPlanta(s);return}
  const p=a.p,mad=ses.estado==='madurez',nuc=p.panel==='nucleo',v=viva();
  $('pP').textContent=p.precinto;$('pD').textContent=`${p.lote}, ${ubic(p)}`;
@@ -2655,8 +2658,8 @@ $('yemas').oninput=e=>ponerYemas(e.target.value);
 $('yMenos').onclick=()=>ponerYemas((actual.yemas??0)-1);$('yMas').onclick=()=>ponerYemas((actual.yemas??0)+1);
 $('cond').onchange=()=>pintarCaptura();
 $('pX').onclick=()=>{cerrarPlanta();pintar()};
-$('q').oninput=()=>{const t=$('q').value.trim().toLowerCase();const l=t?deFinca().filter(p=>p.precinto.toLowerCase().includes(t)).slice(0,8):[];
- $('qRes').innerHTML=t&&!l.length?'<li class="chico">Ningún precinto de esta finca coincide.</li>':l.map(item).join('');engancharLista($('qRes'))};
+$('q').oninput=()=>{const t=$('q').value.trim().toLowerCase();const l=t?enOrden([...plantas.values()]).filter(p=>p.precinto.toLowerCase().includes(t)).slice(0,8):[];
+ $('qRes').innerHTML=t&&!l.length?'<li class="chico">Ningún precinto coincide.</li>':l.map(item).join('');engancharLista($('qRes'))};
 const item=p=>`<li><button data-p="${esc(p.precinto)}"><span>${esc(p.precinto)}<small>${esc(p.lote)}, ${esc(ubic(p))}</small></span>${ses&&hechaHoy(p)?'<span class="hecho">✓ Hoy</span>':''}</button></li>`;
 const engancharLista=el=>el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{if(!sesActiva()){aviso('Primero empezá una pasada en Medir.','mal');return}abrirPlanta(plantas.get(b.dataset.p))});
 
@@ -2689,7 +2692,7 @@ async function guardar(){
  if(llevaFoto(p)&&v&&!a.fotoUrl&&!a.previa?.foto&&!await preguntar('<h2>Falta la foto</h2><p>Esta planta es de doble observación o centinela y lleva foto.</p>','Guardar sin foto','Volver a la foto'))return;
  const d=new Date(),f=hoy(d),id=idReg(p),nf=v?(a.foto?[slug(p.precinto),f,ses.estado,slug(ses.observador)].join('_')+'.jpg':(a.previa?.foto||'')):'';
  const g=gps&&Date.now()-gps.t<120000?gps:null;
- const r={id,id_pasada:[f,ses.finca,ses.estado].join('_'),fecha:f,hora:a.previa?.hora||horaDe(d),finca:p.finca,lote:p.lote,material:p.material,precinto:p.precinto,panel:p.panel,estado:ses.estado,condicion:$('cond').value,observador:ses.observador,es_doble:p.doble,es_centinela:p.centinela,retroceso_confirmado:ret,foto:nf,observacion:$('obsv').value.trim(),equipo:cfg.get('equipo'),modificado:d.toISOString(),
+ const r={id,id_pasada:[f,p.finca,ses.estado].join('_'),fecha:f,hora:a.previa?.hora||horaDe(d),finca:p.finca,lote:p.lote,material:p.material,precinto:p.precinto,panel:p.panel,estado:ses.estado,condicion:$('cond').value,observador:ses.observador,es_doble:p.doble,es_centinela:p.centinela,retroceso_confirmado:ret,foto:nf,observacion:$('obsv').value.trim(),equipo:cfg.get('equipo'),modificado:d.toISOString(),
   hilera:p.hilera,claro:p.claro,planta:p.planta,nivel,yemas_brotadas:yb,yemas_totales:p.yemas_totales,brix:bx,lat:g?.lat??a.previa?.lat??'',lon:g?.lon??a.previa?.lon??'',gps_precision_m:g?.pr??a.previa?.gps_precision_m??'',segundos:a.previa?a.previa.segundos:Math.round((Date.now()-a.t0)/1000),enviado:0};
  const datos=a.foto&&nf?await a.foto.arrayBuffer():null;
  await tx(['registros','fotos'],'readwrite',(o,fo)=>{o.put(r);if(datos)fo.put({nombre:nf,lote:p.lote,datos,enviado:0});else if(!nf&&a.previa?.foto)fo.delete(a.previa.foto)});
@@ -2700,7 +2703,7 @@ async function guardar(){
 /* ---------- lista de plantas ---------- */
 function pintarPlantas(){
  const act=sesActiva();$('soloF').parentElement.hidden=!act;
- const l=act?deFinca():enOrden([...plantas.values()]);$('plT').textContent=act?`Plantas de ${lindo(ses.finca)}`:'Plantas';
+ const l=act?deFinca():enOrden([...plantas.values()]);$('plT').textContent=act&&ses.finca?`Plantas de ${lindo(ses.finca)}`:'Plantas';
  if(!l.length){$('plL').innerHTML='<p>No hay plantas cargadas. Importá la lista en Datos o cargá la demostración.</p>';return}
  const g=new Map();for(const p of l){if(!g.has(p.lote))g.set(p.lote,[]);g.get(p.lote).push(p)}
  let h='';for(const[lo,ps]of g){const hs=act?ps.map(hechaHoy).filter(Boolean):[],m=act&&$('soloF').checked?ps.filter(p=>!hechaHoy(p)):ps;
@@ -2720,7 +2723,7 @@ function formPlanta(cod){
  f.onsubmit=async e=>{e.preventDefault();const o=Object.fromEntries(new FormData(f));o.centinela=o.centinela?'1':'0';o.doble=o.doble?'1':'0';const p=normal(o);
   if(plantas.has(p.precinto))return aviso('Ese precinto ya está en la lista.','mal');if(Number.isNaN(p.yemas_totales))return aviso('Revisá las yemas dejadas en poda.','mal');
   const lo=[...plantas.values()].filter(q=>q.finca===p.finca&&q.lote===p.lote).map(q=>q.orden);p.orden=lo.length?Math.max(...lo)+.001:1+Math.max(0,...[...plantas.values()].map(q=>q.orden));p.nueva=1;
-  await tx('plantas','readwrite',s=>s.put(p));plantas.set(p.precinto,p);d.close();aviso('Planta agregada','ok');if(sesActiva()&&p.finca===ses.finca&&cod)abrirPlanta(p);else pintar()};
+  await tx('plantas','readwrite',s=>s.put(p));plantas.set(p.precinto,p);d.close();aviso('Planta agregada','ok');if(sesActiva()&&cod)abrirPlanta(p);else pintar()};
  d.showModal()}
 const siNo=v=>/^(1|s|si|sí|x|true|verdadero)$/i.test(String(v??'').trim())?'1':'0';
 function normal(o){const pan=slug(o.panel||'');return{precinto:String(o.precinto??'').trim(),finca:slug(o.finca||''),lote:String(o.lote||'').trim(),material:String(o.material||'').trim(),hilera:numOTexto(o.hilera??''),claro:numOTexto(o.claro??''),planta:numOTexto(o.planta??''),panel:pan.startsWith('nucleo')?'nucleo':'extendida',centinela:siNo(o.centinela),doble:siNo(o.doble),yemas_totales:num(o.yemas_totales)}}
@@ -2730,21 +2733,23 @@ function leerCSV(t){t=t.replace(/^\ufeff/,'');const l1=t.split(/\r?\n/)[0],sep=[
 async function sumarPlantas(filas,reemplazaOrden){const err=[],vistos=new Set(),ok=[];let base=Math.max(0,...[...plantas.values()].map(p=>p.orden));
  filas.forEach((o,i)=>{const p=normal(o),n=o._fila||i+2;if(!p.precinto||!p.finca||!p.lote)err.push(`Fila ${n}: falta precinto, finca o lote`);else if(vistos.has(p.precinto))err.push(`Fila ${n}: precinto ${p.precinto} repetido`);else if(Number.isNaN(p.yemas_totales))err.push(`Fila ${n}: yemas_totales no es un número`);else{vistos.add(p.precinto);p.orden=reemplazaOrden?i+1:(plantas.get(p.precinto)?.orden??++base);ok.push(p)}});
  await tx('plantas','readwrite',s=>{ok.forEach(p=>s.put(p))});ok.forEach(p=>plantas.set(p.precinto,p));return{ok:ok.length,err}}
-$('impB').onclick=()=>$('imp').click();
+document.querySelectorAll('[data-imp]').forEach(b=>b.onclick=()=>$('imp').click());
 $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b=await f.arrayBuffer(),t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{t=new TextDecoder('windows-1252').decode(b)}
  const m=leerCSV(t),cab=(m.shift()||[]).map(slug);const falta=['precinto','finca','lote','hilera','claro','planta'].filter(c=>!cab.includes(c));
  if(falta.length)return preguntar(`<h2>No se importó nada</h2><p>Al archivo le faltan estas columnas: ${falta.join(', ')}. Usá el CSV modelo como base.</p>`,'Entendido');
  const r=await sumarPlantas(m.map((x,i)=>({...Object.fromEntries(cab.map((c,j)=>[c,x[j]??''])),_fila:i+2})));
- await preguntar(`<h2>${r.ok} plantas importadas</h2>${r.err.length?`<p>${r.err.length} filas quedaron afuera:</p><p>${r.err.slice(0,12).map(esc).join('<br>')}</p>`:''}`,'Listo');pintar()};
+ await preguntar(`<h2>${r.ok} plantas importadas</h2>${r.err.length?`<p>${r.err.length} filas quedaron afuera:</p><p>${r.err.slice(0,12).map(esc).join('<br>')}</p>`:''}`,'Listo');
+ if(r.ok&&[...plantas.values()].some(p=>p.finca==='demo')&&[...plantas.values()].some(p=>p.finca!=='demo'))await borrarDemo();pintar()};
 const csvCel=v=>{v=String(v??'');if(/^[=+@]|^-(?!\d)/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const aCSV=(c,f)=>'\ufeff'+[c.join(','),...f.map(o=>c.map(k=>csvCel(o[k])).join(','))].join('\r\n')+'\r\n';
 $('modelo').onclick=()=>bajar(new Blob([aCSV(COLS_PL,[{precinto:'3000001',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:91,claro:3,planta:4,panel:'nucleo',centinela:1,doble:1,yemas_totales:34},{precinto:'3000002',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:93,claro:19,planta:4,panel:'extendida',centinela:0,doble:0,yemas_totales:''}])],{type:'text/csv'}),'plantas_modelo.csv');
 document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=async()=>{const l=[];for(let i=0;i<20;i++){const a=i<10,n=i%10;l.push({precinto:'DEMO-'+p2(i+1),finca:'demo',lote:a?'DEMO_CLON':'DEMO_MASAL',material:a?'Clon demo':'Masal demo',hilera:(a?1:5)+(n>4?1:0),claro:n%5*4+2,planta:n%7+1,panel:n<4?'nucleo':'extendida',centinela:n===0?1:0,doble:n<2?1:0,yemas_totales:n<4?28+n:''})}
  await sumarPlantas(l);aviso('20 plantas de demostración cargadas','ok');pintar()});
-$('demoX').onclick=async()=>{if(!await preguntar('<p>Se borran de este teléfono las plantas de demostración, sus registros y sus fotos. Tus plantas reales no se tocan.</p>','Borrar demostración','Cancelar'))return;
+$('demoX').onclick=()=>borrarDemo();
+async function borrarDemo(){if(!await preguntar('<p>Se borran de este teléfono las plantas de demostración, sus registros y sus fotos. Tus plantas reales no se tocan.</p>','Borrar demostración','Dejarla'))return;
  const ps=[...plantas.values()].filter(p=>p.finca==='demo'),rs=[...regs.values()].filter(r=>r.finca==='demo');
  await tx(['plantas','registros','fotos'],'readwrite',(a,b,c)=>{ps.forEach(p=>a.delete(p.precinto));rs.forEach(r=>{b.delete(r.id);if(r.foto)c.delete(r.foto)})});
- if(ses?.finca==='demo'){ses.activa=false;ses.finca='';cfg.set('sesion',ses);cerrarPlanta()}await cargar();aviso('Demostración borrada','ok');pintar()};
+ if(ses?.finca==='demo'){ses.activa=false;ses.finca='';cfg.set('sesion',ses);cerrarPlanta()}await cargar();aviso('Demostración borrada','ok');pintar()}
 $('qrB').onclick=()=>{const lo=$('qrL').value,l=enOrden([...plantas.values()].filter(p=>p.finca+'|'+p.lote===lo));if(!l.length)return aviso('No hay plantas para imprimir.','mal');
  $('impresion').innerHTML=l.map(p=>{const q=qrcode(0,'H');q.addData(p.precinto,/^\d+$/.test(p.precinto)?'Numeric':'Byte');q.make();return`<div class="et">${q.createSvgTag({cellSize:4,margin:16,scalable:true})}<div><b>${esc(p.precinto)}</b>${esc(p.lote)}<br>${esc(ubicC(p))}</div></div>`}).join('');window.print()};
 
