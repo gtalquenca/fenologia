@@ -104,7 +104,7 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
     <img class="logo" src="logo-ciw.png" alt="Catena Institute of Wine" width="900" height="425">
     <h2>Empezar una pasada</h2>
     <div id="sinPlantas" class="aviso" hidden><span id="sinTxt"></span>
-      <button type="button" class="btn p" data-imp>Importar lista (CSV)</button>
+      <button type="button" class="btn p" data-lista>Cargar las plantas del ensayo</button>
       <button type="button" class="btn" data-demo>Practicar con la demostración</button></div>
     <div class="c rot" id="obsR">Observador</div><div class="fichas" id="obsF" role="group" aria-labelledby="obsR"></div>
     <label class="c">Estado fenológico<select id="sEstado" required></select></label>
@@ -149,7 +149,8 @@ label.t{display:flex;gap:10px;align-items:center;min-height:46px}
   <p class="chico">La copia trae todos los registros en CSV y las fotos que siguen en este teléfono. No necesita señal.</p>
   <details><summary>Lista de plantas y códigos QR</summary>
     <p id="nPl"></p>
-    <button class="btn" data-imp>Importar lista (CSV)</button><input type="file" id="imp" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
+    <button class="btn" data-lista>Cargar las plantas del ensayo</button>
+    <button class="btn" data-imp>Importar otra lista (CSV)</button><input type="file" id="imp" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
     <button class="btn" id="modelo">Descargar CSV modelo</button>
     <label class="c">Etiquetas QR de<select id="qrL"></select></label>
     <button class="btn" id="qrB">Imprimir etiquetas QR</button>
@@ -2498,7 +2499,7 @@ const numOTexto=s=>{const n=num(s);return Number.isNaN(n)?String(s).trim():n};
 let tAviso;
 function aviso(t,tipo=''){const a=$('aviso');a.textContent=t;a.className=tipo;a.hidden=false;clearTimeout(tAviso);tAviso=setTimeout(()=>a.hidden=true,tipo==='mal'?6000:2600)}
 function preguntar(html,si,no){return new Promise(r=>{const d=$('dlg');d.innerHTML=`<div>${html}</div><button class="btn p" data-r="1">${esc(si)}</button>${no?`<button class="btn" data-r="0">${esc(no)}</button>`:''}`;
- let v=false;d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{v=b.dataset.r==='1';d.close()});d.onclose=()=>{d.onclose=null;r(v)};d.showModal()})}
+ let v=false;d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{v=b.dataset.r==='1';d.close()});d.onclose=()=>{if(d.open)return;d.onclose=null;r(v)};d.showModal()})}
 const cfg={get:(k,d=null)=>{try{return JSON.parse(localStorage.getItem('fen_'+k))??d}catch{return d}},set:(k,v)=>localStorage.setItem('fen_'+k,JSON.stringify(v))};
 if(!cfg.get('equipo'))cfg.set('equipo','eq_'+Math.random().toString(36).slice(2,8));
 
@@ -2558,7 +2559,7 @@ $('sEstado').innerHTML='<option value="">Elegir</option>'+Object.entries(ESTADOS
 function pintarSesion(){
  const n=plantas.size,demo=n>0&&[...plantas.values()].every(p=>p.finca==='demo');
  $('sinPlantas').hidden=n>0&&!demo;$('sinPlantas').querySelector('[data-demo]').hidden=demo;
- $('sinTxt').textContent=demo?'Por ahora solo están cargadas las plantas de demostración. Para medir las reales, importá la lista plantas_app.csv.':'Todavía no hay plantas cargadas en este teléfono.';
+ $('sinTxt').textContent=demo?'Por ahora solo están cargadas las plantas de demostración. Para medir las reales, cargá las del ensayo con la clave del equipo.':'Todavía no hay plantas cargadas en este teléfono.';
  pintarObs();
  if(ses){$('sEstado').value=ses.estado}
 }
@@ -2733,13 +2734,33 @@ function leerCSV(t){t=t.replace(/^\ufeff/,'');const l1=t.split(/\r?\n/)[0],sep=[
 async function sumarPlantas(filas,reemplazaOrden){const err=[],vistos=new Set(),ok=[];let base=Math.max(0,...[...plantas.values()].map(p=>p.orden));
  filas.forEach((o,i)=>{const p=normal(o),n=o._fila||i+2;if(!p.precinto||!p.finca||!p.lote)err.push(`Fila ${n}: falta precinto, finca o lote`);else if(vistos.has(p.precinto))err.push(`Fila ${n}: precinto ${p.precinto} repetido`);else if(Number.isNaN(p.yemas_totales))err.push(`Fila ${n}: yemas_totales no es un número`);else{vistos.add(p.precinto);p.orden=reemplazaOrden?i+1:(plantas.get(p.precinto)?.orden??++base);ok.push(p)}});
  await tx('plantas','readwrite',s=>{ok.forEach(p=>s.put(p))});ok.forEach(p=>plantas.set(p.precinto,p));return{ok:ok.length,err}}
+/* Lista del ensayo: viaja con la app, cifrada. La clave se escribe una vez y queda en el telefono,
+   asi las correcciones de la lista entran solas cuando la app se actualiza. */
+async function abrirLista(clave){
+ const l=await(await fetch('lista.json')).json(),u=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+ const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:u(l.s),iterations:l.it},await crypto.subtle.importKey('raw',new TextEncoder().encode(slug(clave)),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+ let d;try{d=await crypto.subtle.decrypt({name:'AES-GCM',iv:u(l.iv)},k,u(l.d))}catch{return null}
+ const m=leerCSV(new TextDecoder().decode(d)),cab=m.shift().map(slug);
+ const r=await sumarPlantas(m.map(x=>Object.fromEntries(cab.map((c,j)=>[c,x[j]??'']))),true);
+ cfg.set('clave_lista',slug(clave));cfg.set('lista_v',l.v);return r.ok}
+const quitarDemoSiSobra=async()=>{const p=[...plantas.values()];if(p.some(x=>x.finca==='demo')&&p.some(x=>x.finca!=='demo'))await borrarDemo()};
+document.querySelectorAll('[data-lista]').forEach(b=>b.onclick=()=>{const d=$('dlg');
+ d.innerHTML=`<form><h2>Cargar las plantas del ensayo</h2><label class="c">Clave del equipo<input name="k" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><p class="chico" id="kMsg" role="status">Se escribe una sola vez en cada teléfono.</p><button class="btn p">Cargar</button><button type="button" class="btn" data-x>Cancelar</button></form>`;
+ d.querySelector('[data-x]').onclick=()=>d.close();
+ d.querySelector('form').onsubmit=async e=>{e.preventDefault();const bt=d.querySelector('.p');bt.disabled=true;$('kMsg').textContent='Abriendo la lista';
+  let n;try{n=await abrirLista(e.target.k.value)}catch{bt.disabled=false;$('kMsg').textContent='No se pudo abrir la lista. Cerrá la app, volvé a abrirla con wifi y probá de nuevo.';return}
+  if(n===null){bt.disabled=false;$('kMsg').textContent='La clave no es correcta. Revisala y probá de nuevo.';return}
+  d.close();await quitarDemoSiSobra();aviso(`${n} plantas cargadas`,'ok');pintar()};
+ d.showModal()});
+async function actualizarLista(){const k=cfg.get('clave_lista');if(!k)return;
+ try{const l=await(await fetch('lista.json')).json();if(l.v===cfg.get('lista_v'))return;const n=await abrirLista(k);if(n&&!actual){pintar();aviso('Lista de plantas actualizada','ok')}}catch{}}
 document.querySelectorAll('[data-imp]').forEach(b=>b.onclick=()=>$('imp').click());
 $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b=await f.arrayBuffer(),t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{t=new TextDecoder('windows-1252').decode(b)}
  const m=leerCSV(t),cab=(m.shift()||[]).map(slug);const falta=['precinto','finca','lote','hilera','claro','planta'].filter(c=>!cab.includes(c));
  if(falta.length)return preguntar(`<h2>No se importó nada</h2><p>Al archivo le faltan estas columnas: ${falta.join(', ')}. Usá el CSV modelo como base.</p>`,'Entendido');
  const r=await sumarPlantas(m.map((x,i)=>({...Object.fromEntries(cab.map((c,j)=>[c,x[j]??''])),_fila:i+2})));
  await preguntar(`<h2>${r.ok} plantas importadas</h2>${r.err.length?`<p>${r.err.length} filas quedaron afuera:</p><p>${r.err.slice(0,12).map(esc).join('<br>')}</p>`:''}`,'Listo');
- if(r.ok&&[...plantas.values()].some(p=>p.finca==='demo')&&[...plantas.values()].some(p=>p.finca!=='demo'))await borrarDemo();pintar()};
+ if(r.ok)await quitarDemoSiSobra();pintar()};
 const csvCel=v=>{v=String(v??'');if(/^[=+@]|^-(?!\d)/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const aCSV=(c,f)=>'\ufeff'+[c.join(','),...f.map(o=>c.map(k=>csvCel(o[k])).join(','))].join('\r\n')+'\r\n';
 $('modelo').onclick=()=>bajar(new Blob([aCSV(COLS_PL,[{precinto:'3000001',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:91,claro:3,planta:4,panel:'nucleo',centinela:1,doble:1,yemas_totales:34},{precinto:'3000002',finca:'altamira',lote:'MB26_ALT',material:'MB 26',hilera:93,claro:19,planta:4,panel:'extendida',centinela:0,doble:0,yemas_totales:''}])],{type:'text/csv'}),'plantas_modelo.csv');
@@ -2810,7 +2831,7 @@ $('liberar').onclick=async()=>{const fs=(await todos('fotos')).filter(f=>f.envia
 
 (async()=>{try{db=await abrir();db.onversionchange=()=>db.close();await cargar()}catch{document.querySelector('main').innerHTML='<p class="aviso">Este navegador no permite guardar datos. No uses modo incógnito.</p>';return}
  if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
- ir('medir')})();
+ ir('medir');actualizarLista()})();
 </script>
 </body>
 </html>
